@@ -814,7 +814,7 @@ struct Index {
       documentSaveOptions.newFileNames = [fileName];
 
       const documentViewPicker = new picker.DocumentViewPicker(context);
-      documentViewPicker.save(documentSaveOptions).then((result: Array<string>) => {
+      documentViewPicker.save(documentSaveOptions).then(async (result: Array<string>): Promise<void> => {
         if (result.length === 0 || !result[0]) {
           return;
         }
@@ -825,12 +825,18 @@ struct Index {
         hilog.info(DOMAIN, TAG, 'Copy from sandbox to public: %{public}s -> %{public}s',
           srcPath, pubFilePath);
 
-        let srcFile: fs.File | null = null;
-        let dstFile: fs.File | null = null;
         try {
-          srcFile = fs.openSync(srcPath, fs.OpenMode.READ_ONLY);
-          dstFile = fs.openSync(pubFilePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
-          fs.copyFileSync(srcFile.fd, dstFile.fd);
+          const srcFile: fs.File = await fs.open(srcPath, fs.OpenMode.READ_ONLY);
+          try {
+            const dstFile: fs.File = await fs.open(pubFilePath, fs.OpenMode.CREATE | fs.OpenMode.READ_WRITE);
+            try {
+              await fs.copyFile(srcFile.fd, dstFile.fd);
+            } finally {
+              await fs.close(dstFile);
+            }
+          } finally {
+            await fs.close(srcFile);
+          }
           this.getUIContext().getPromptAction().showToast({
             message: $r('app.string.toast_save_done'),
             duration: 2000
@@ -839,13 +845,6 @@ struct Index {
           const err = e as BusinessError;
           hilog.error(DOMAIN, TAG, 'File copy failed: code=%{public}d, msg=%{public}s',
             err.code, err.message);
-        } finally {
-          if (srcFile) {
-            fs.closeSync(srcFile);
-          }
-          if (dstFile) {
-            fs.closeSync(dstFile);
-          }
         }
       }).catch((err: BusinessError) => {
         hilog.info(DOMAIN, TAG, 'User cancelled save dialog');
